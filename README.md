@@ -1,0 +1,36 @@
+# Tether
+
+Lets you see your laptop's screen and control it from your phone, over the internet.
+
+- `host/` runs on the laptop (Windows). It's a PowerShell script, so nothing needs installing.
+- `relay/` is a small Cloudflare Worker that passes screen pictures and commands between the two.
+
+## Setup
+
+### 1. Make a password
+Pick a long random password. This one secret is used by the laptop and the phone.
+
+### 2. Deploy the relay (Cloudflare, free)
+1. Create a free account at cloudflare.com.
+2. In the dashboard, go to Workers & Pages → Create → connect this GitHub repo, and set the root path to `relay`. Cloudflare reads `wrangler.toml` and deploys it.
+3. Add the secret: Worker → Settings → Variables and Secrets → add `TETHER_TOKEN` as an encrypted value with your password.
+4. Copy the Worker's address (it looks like `https://tether-relay.yourname.workers.dev`).
+
+### 3. Set up the laptop
+1. Copy `host/config.example.json` to `host/config.json`.
+2. Put your Worker address in `relayUrl` and the password in `token`.
+3. Press Win + R, type `shell:startup`, and press Enter. In that folder, create a shortcut with this target (edit the path to match where you saved the files):
+
+   `powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\path\to\host\tether-host.ps1"`
+
+4. Sign out and back in, or double-click the shortcut once to test it.
+5. Settings → System → Power: set "When I close the lid" to **Do nothing**, and plug the laptop in.
+
+The laptop must stay unlocked. The script can't type a password on the lock screen.
+
+### 4. Set up the phone
+Open your Worker's address in Chrome. Then tap the menu → **Add to Home screen** to get a Tether icon. Enter your password the first time.
+
+## Notes
+- The relay passes your screen through Cloudflare. Don't use it for anything you wouldn't want someone else to see.
+- To change the password, update `TETHER_TOKEN` on the relay and `token` in `config.json`.
