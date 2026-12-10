@@ -46,7 +46,8 @@ function Get-ScreenJpeg {
     $out.Save($stream, $jpegEncoder, $quality)
     if ($out -ne $shot) { $out.Dispose() }
     $shot.Dispose()
-    return $stream.ToArray()
+    # The comma stops PowerShell from unrolling the bytes into a list of numbers.
+    return ,$stream.ToArray()
 }
 
 function Get-SendKeysText([string]$text) {
@@ -92,7 +93,7 @@ Write-Host "Tether host running. Sending the screen to $relay"
 
 while ($true) {
     try {
-        $jpeg = Get-ScreenJpeg
+        [byte[]]$jpeg = Get-ScreenJpeg
         Invoke-WebRequest -Uri "$relay/host/frame" -Method Post -Headers $headers -Body $jpeg -ContentType "image/jpeg" -UseBasicParsing | Out-Null
 
         $commands = Invoke-RestMethod -Uri "$relay/host/commands" -Headers $headers
