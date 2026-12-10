@@ -4,6 +4,7 @@ Lets you see your laptop's screen and control it from your phone, over the inter
 
 - `host/` runs on the laptop (Windows). It's a PowerShell script, so nothing needs installing.
 - `relay/` is a small Cloudflare Worker that passes screen pictures and commands between the two.
+- `android/` is the phone app. A built copy is in `Tether.apk`.
 
 ## Setup
 
@@ -29,7 +30,16 @@ Pick a long random password. This one secret is used by the laptop and the phone
 The laptop must stay unlocked. The script can't type a password on the lock screen.
 
 ### 4. Set up the phone
-Open your Worker's address in Chrome. Then tap the menu → **Add to Home screen** to get a Tether icon. Enter your password the first time.
+1. Download `Tether.apk` to your phone and open it. Android will ask you to allow installs from that app (Chrome or Files). Allow it, then tap Install.
+2. Open Tether, type in your Worker address and password, and tap Connect.
+
+Using it:
+- Tap to left-click. Hold for half a second to right-click, or tap **Right** and then tap.
+- Swipe up or down to scroll.
+- **Type** sends text. The other buttons are Enter, Delete, Tab, Esc, Copy, Paste, Undo and Alt+Tab.
+- **Setup** changes the address or password.
+
+The app's source is in `android/`. To rebuild it, run `./gradlew assembleDebug` in that folder (needs the Android SDK).
 
 ## Notes
 - The relay passes your screen through Cloudflare. Don't use it for anything you wouldn't want someone else to see.
