@@ -1,0 +1,12 @@
+name = "tether-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Durable Object that holds the latest screen picture and the queue of phone commands.
+[[durable_objects.bindings]]
+name = "SESSION"
+class_name = "Session"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Session"]
