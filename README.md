@@ -44,3 +44,4 @@ The app's source is in `android/`. To rebuild it, run `./gradlew assembleDebug` 
 ## Notes
 - The relay passes your screen through Cloudflare. Don't use it for anything you wouldn't want someone else to see.
 - To change the password, update `TETHER_TOKEN` on the relay and `token` in `config.json`.
+- I cannot read your tokens and take control of your pc, but still do not download this unless you read the entire codebase.
