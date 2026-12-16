@@ -41,6 +41,14 @@ Using it:
 
 The app's source is in `android/`. To rebuild it, run `./gradlew assembleDebug` in that folder (needs the Android SDK).
 
+## If the phone says "PC is off"
+1. Look in the `host` folder for `tether-host.log`. It says why the script stopped or what keeps failing. For example, `401 (Unauthorized)` means the password in `config.json` doesn't match `TETHER_TOKEN` on the relay.
+2. If there's no log, the script never started. Open PowerShell in the `host` folder and run it with its window showing:
+
+   `powershell -ExecutionPolicy Bypass -File .\tether-host.ps1`
+
+3. Check that the file is really named `config.json`. Notepad sometimes saves it as `config.json.txt`.
+
 ## Notes
 - The relay passes your screen through Cloudflare. Don't use it for anything you wouldn't want someone else to see.
 - To change the password, update `TETHER_TOKEN` on the relay and `token` in `config.json`.
