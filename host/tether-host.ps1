@@ -3,6 +3,25 @@
 # Stop it by closing its window or signing out.
 
 $ErrorActionPreference = "Stop"
+
+# Problems go to tether-host.log next to this script, since the window is usually hidden.
+# The log is cleared when it passes 50 KB so it can't fill the disk.
+$logPath = Join-Path $PSScriptRoot "tether-host.log"
+$lastLogged = ""
+function Write-Log([string]$message) {
+    if ($message -eq $script:lastLogged) { return }
+    $script:lastLogged = $message
+    Write-Host $message
+    try {
+        if ((Test-Path $logPath) -and (Get-Item $logPath).Length -gt 50KB) { Clear-Content $logPath }
+        Add-Content -Path $logPath -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + "  " + $message)
+    } catch { }
+}
+trap {
+    Write-Log ("Tether stopped: " + $_.Exception.Message)
+    break
+}
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -Namespace Tether -Name Native -MemberDefinition @"
@@ -18,8 +37,9 @@ $maxWidth = if ($config.maxWidth) { [int]$config.maxWidth } else { 1280 }
 $frameMs = if ($config.frameMs) { [int]$config.frameMs } else { 500 }
 
 # Keep the PC awake and the screen on while this runs.
-# 0x80000003 = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
-[Tether.Native]::SetThreadExecutionState(0x80000003) | Out-Null
+# ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED = 0x80000003.
+# Written in decimal because PowerShell reads 0x80000003 as a negative number, which Windows rejects.
+[Tether.Native]::SetThreadExecutionState([uint32]2147483651) | Out-Null
 
 $jpegEncoder = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
 
@@ -89,19 +109,19 @@ function Invoke-PhoneCommand($cmd) {
     }
 }
 
-Write-Host "Tether host running. Sending the screen to $relay"
+Write-Log "Tether started. Sending the screen to $relay"
 
 while ($true) {
     try {
         [byte[]]$jpeg = Get-ScreenJpeg
         Invoke-WebRequest -Uri "$relay/host/frame" -Method Post -Headers $headers -Body $jpeg -ContentType "image/jpeg" -UseBasicParsing | Out-Null
 
-        $commands = Invoke-RestMethod -Uri "$relay/host/commands" -Headers $headers
+        $commands = Invoke-RestMethod -Uri "$relay/host/commands" -Headers $headers -UseBasicParsing
         foreach ($cmd in @($commands)) {
             Invoke-PhoneCommand $cmd
         }
     } catch {
-        Write-Host ("Problem: " + $_.Exception.Message + ". Trying again in 5 seconds.")
+        Write-Log ("Problem: " + $_.Exception.Message.TrimEnd(".") + ". Trying again in 5 seconds.")
         Start-Sleep -Seconds 5
         continue
     }
