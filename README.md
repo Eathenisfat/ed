@@ -41,6 +41,17 @@ Using it:
 
 The app's source is in `android/`. To rebuild it, run `./gradlew assembleDebug` in that folder (needs the Android SDK).
 
+## Making it smoother
+
+The laptop sends the screen over and over, and a few settings in `config.json` control the balance between smoothness and how hard it works:
+
+- `targetFps`: how many frames per second to aim for. Higher is smoother but uses more CPU and more of your phone's data. Start at 8 and raise it until the laptop gets warm or the fans speed up, then come back down.
+- `maxBusy`: a safety limit, from 0 to 1, on how much of the time the laptop may spend making frames. `0.5` means at most about half of one CPU core, so a weak laptop can't be overloaded even if `targetFps` is set high. Leave it at 0.5 unless the picture feels capped; then try 0.7.
+- `maxWidth`: the width the screen is shrunk to before sending. Your screen is 1366 wide, so 1366 means no shrinking (sharpest, a bit more data). If the picture is slow to arrive at school, try 1024 for smaller, faster frames.
+- `jpegQuality`: 1 to 100. Lower means blurrier but smaller and faster. 40 is a good middle. Try 30 if the network is the holdup.
+
+When the screen isn't changing, the laptop stops sending and your phone stops downloading, so a still screen costs almost nothing.
+
 ## If the phone says "PC is off"
 1. Look in the `host` folder for `tether-host.log`. It says why the script stopped or what keeps failing. For example, `401 (Unauthorized)` means the password in `config.json` doesn't match `TETHER_TOKEN` on the relay.
 2. If there's no log, the script never started. Open PowerShell in the `host` folder and run it with its window showing:

@@ -67,14 +67,20 @@ const VIEWER_HTML = `<!doctype html>
     setStatus("Connecting...");
   };
 
+  var frameTag = null;
+
   async function pollFrames() {
     while (true) {
       try {
         if (!token) { askLogin(); await sleep(500); continue; }
-        var res = await fetch("/frame", { headers: { "x-token": token }, cache: "no-store" });
-        if (res.status === 401) { localStorage.removeItem("tetherToken"); token = ""; askLogin(); await sleep(500); continue; }
-        if (res.status === 404) { setStatus("PC is off or not connected"); await sleep(1000); continue; }
+        var headers = { "x-token": token };
+        if (frameTag) headers["if-none-match"] = frameTag;
+        var res = await fetch("/frame", { headers: headers, cache: "no-store" });
+        if (res.status === 401) { localStorage.removeItem("tetherToken"); token = ""; frameTag = null; askLogin(); await sleep(500); continue; }
+        if (res.status === 404) { setStatus("PC is off or not connected"); frameTag = null; await sleep(1000); continue; }
+        if (res.status === 304) { setStatus("Live"); await sleep(120); continue; }
         if (!res.ok) { setStatus("Relay error " + res.status); await sleep(1500); continue; }
+        frameTag = res.headers.get("etag");
         var blob = await res.blob();
         var url = URL.createObjectURL(blob);
         screenEl.src = url;
@@ -85,7 +91,8 @@ const VIEWER_HTML = `<!doctype html>
         setStatus("No connection");
         await sleep(1500);
       }
-      await sleep(250);
+      // Short wait between checks; a new frame is picked up almost as soon as it lands.
+      await sleep(80);
     }
   }
 
@@ -216,6 +223,7 @@ export class Session {
   constructor(state, env) {
     this.env = env;
     this.frame = null;
+    this.frameVersion = 0;
     this.lastHostSeen = 0;
     this.queue = [];
   }
@@ -230,6 +238,7 @@ export class Session {
     // PC side
     if (url.pathname === "/host/frame" && request.method === "POST") {
       this.frame = await request.arrayBuffer();
+      this.frameVersion++;
       this.lastHostSeen = Date.now();
       return new Response("ok");
     }
@@ -244,7 +253,14 @@ export class Session {
       if (!this.frame || Date.now() - this.lastHostSeen > 10000) {
         return new Response("PC offline", { status: 404 });
       }
-      return new Response(this.frame, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+      const tag = '"' + this.frameVersion + '"';
+      // If the phone already has this exact frame, don't send it again.
+      if (request.headers.get("if-none-match") === tag) {
+        return new Response(null, { status: 304, headers: { "etag": tag } });
+      }
+      return new Response(this.frame, {
+        headers: { "content-type": "image/jpeg", "cache-control": "no-store", "etag": tag }
+      });
     }
     if (url.pathname === "/command" && request.method === "POST") {
       let cmd;

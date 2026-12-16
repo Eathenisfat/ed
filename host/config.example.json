@@ -1,6 +1,8 @@
 {
   "relayUrl": "https://tether-relay.YOUR-SUBDOMAIN.workers.dev",
   "token": "PASTE-THE-SAME-SECRET-YOU-SET-ON-THE-RELAY",
-  "maxWidth": 1280,
-  "frameMs": 500
+  "maxWidth": 1366,
+  "jpegQuality": 40,
+  "targetFps": 8,
+  "maxBusy": 0.5
 }

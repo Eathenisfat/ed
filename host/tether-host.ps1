@@ -33,8 +33,18 @@ Add-Type -Namespace Tether -Name Native -MemberDefinition @"
 $config = Get-Content -Raw -Path (Join-Path $PSScriptRoot "config.json") | ConvertFrom-Json
 $relay = $config.relayUrl.TrimEnd("/")
 $headers = @{ "x-token" = $config.token }
-$maxWidth = if ($config.maxWidth) { [int]$config.maxWidth } else { 1280 }
-$frameMs = if ($config.frameMs) { [int]$config.frameMs } else { 500 }
+$maxWidth = if ($config.maxWidth) { [int]$config.maxWidth } else { 1366 }
+$jpegQuality = if ($config.jpegQuality) { [int]$config.jpegQuality } else { 40 }
+
+# How smooth to aim for. Turn targetFps up until it feels good or the laptop warms up.
+$targetFps = if ($config.targetFps) { [double]$config.targetFps } else { 8 }
+# Older config files used frameMs instead; honour it if targetFps isn't set.
+if (-not $config.targetFps -and $config.frameMs) { $targetFps = 1000.0 / [int]$config.frameMs }
+$targetFrameMs = 1000.0 / $targetFps
+
+# Never spend more than this share of the time making frames, so a weak CPU
+# can't be pegged. 0.5 means at most about half of one core.
+$maxBusy = if ($config.maxBusy) { [double]$config.maxBusy } else { 0.5 }
 
 # Keep the PC awake and the screen on while this runs.
 # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED = 0x80000003.
@@ -55,19 +65,25 @@ function Get-ScreenJpeg {
         $newHeight = [int]($shot.Height * $maxWidth / $shot.Width)
         $out = New-Object System.Drawing.Bitmap $maxWidth, $newHeight
         $draw = [System.Drawing.Graphics]::FromImage($out)
-        $draw.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        # Bilinear is much lighter on the CPU than bicubic and looks nearly the same here.
+        $draw.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::Bilinear
         $draw.DrawImage($shot, 0, 0, $maxWidth, $newHeight)
         $draw.Dispose()
     }
 
     $quality = New-Object System.Drawing.Imaging.EncoderParameters 1
-    $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter -ArgumentList ([System.Drawing.Imaging.Encoder]::Quality), ([long]45)
+    $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter -ArgumentList ([System.Drawing.Imaging.Encoder]::Quality), ([long]$jpegQuality)
     $stream = New-Object System.IO.MemoryStream
     $out.Save($stream, $jpegEncoder, $quality)
     if ($out -ne $shot) { $out.Dispose() }
     $shot.Dispose()
     # The comma stops PowerShell from unrolling the bytes into a list of numbers.
     return ,$stream.ToArray()
+}
+
+function Bytes-Equal([byte[]]$a, [byte[]]$b) {
+    if ($null -eq $a -or $null -eq $b -or $a.Length -ne $b.Length) { return $false }
+    return [System.Collections.StructuralComparisons]::StructuralEqualityComparer.Equals($a, $b)
 }
 
 function Get-SendKeysText([string]$text) {
@@ -111,10 +127,22 @@ function Invoke-PhoneCommand($cmd) {
 
 Write-Log "Tether started. Sending the screen to $relay"
 
+$lastJpeg = $null
+$timer = New-Object System.Diagnostics.Stopwatch
+
 while ($true) {
     try {
+        $timer.Restart()
         [byte[]]$jpeg = Get-ScreenJpeg
-        Invoke-WebRequest -Uri "$relay/host/frame" -Method Post -Headers $headers -Body $jpeg -ContentType "image/jpeg" -UseBasicParsing | Out-Null
+        $workMs = $timer.Elapsed.TotalMilliseconds
+
+        # Only upload when the picture actually changed. A still screen sends nothing,
+        # which saves the phone's data, but polling commands below still tells the
+        # relay the PC is awake so it doesn't look offline.
+        if (-not (Bytes-Equal $jpeg $lastJpeg)) {
+            Invoke-WebRequest -Uri "$relay/host/frame" -Method Post -Headers $headers -Body $jpeg -ContentType "image/jpeg" -UseBasicParsing | Out-Null
+            $lastJpeg = $jpeg
+        }
 
         $commands = Invoke-RestMethod -Uri "$relay/host/commands" -Headers $headers -UseBasicParsing
         foreach ($cmd in @($commands)) {
@@ -125,5 +153,13 @@ while ($true) {
         Start-Sleep -Seconds 5
         continue
     }
-    Start-Sleep -Milliseconds $frameMs
+
+    # Rest enough to hold the target rate, and enough that making frames never takes
+    # more than $maxBusy of the time. Whichever rest is longer wins, so a slow frame
+    # throttles the rate instead of loading the CPU harder.
+    $elapsedMs = $timer.Elapsed.TotalMilliseconds
+    $restForFps = $targetFrameMs - $elapsedMs
+    $restForCpu = ($workMs / $maxBusy) - $elapsedMs
+    $rest = [Math]::Max($restForFps, $restForCpu)
+    if ($rest -ge 1) { Start-Sleep -Milliseconds ([int]$rest) }
 }

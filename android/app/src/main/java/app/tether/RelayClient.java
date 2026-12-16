@@ -13,10 +13,12 @@ final class RelayClient {
     static final class Frame {
         final int status;
         final byte[] jpeg;
+        final String etag;
 
-        Frame(int status, byte[] jpeg) {
+        Frame(int status, byte[] jpeg, String etag) {
             this.status = status;
             this.jpeg = jpeg;
+            this.etag = etag;
         }
     }
 
@@ -33,13 +35,19 @@ final class RelayClient {
         return url;
     }
 
-    Frame fetchFrame() throws IOException {
+    /**
+     * Fetches the current screen. Pass the etag of the frame already on screen, or null.
+     * A 304 reply means it hasn't changed, so there are no bytes to download.
+     */
+    Frame fetchFrame(String haveEtag) throws IOException {
         HttpURLConnection conn = open("/frame");
+        if (haveEtag != null) conn.setRequestProperty("If-None-Match", haveEtag);
         try {
             int code = conn.getResponseCode();
-            if (code != 200) return new Frame(code, null);
+            String etag = conn.getHeaderField("ETag");
+            if (code != 200) return new Frame(code, null, etag);
             try (InputStream in = conn.getInputStream()) {
-                return new Frame(code, readAll(in));
+                return new Frame(code, readAll(in), etag);
             }
         } finally {
             conn.disconnect();
