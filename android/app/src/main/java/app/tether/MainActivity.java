@@ -363,11 +363,16 @@ public class MainActivity extends Activity {
         polling = true;
         final RelayClient c = client;
         poller = new Thread(() -> {
+            String haveEtag = null;
             while (polling) {
-                long wait = 250;
+                long wait = 80;
                 try {
-                    RelayClient.Frame f = c.fetchFrame();
-                    if (f.status == 200 && f.jpeg != null) {
+                    RelayClient.Frame f = c.fetchFrame(haveEtag);
+                    if (f.status == 304) {
+                        // Screen hasn't changed; keep the picture we're showing.
+                        ui.post(() -> { if (client == c) setStatus("Live"); });
+                    } else if (f.status == 200 && f.jpeg != null) {
+                        haveEtag = f.etag;
                         Bitmap bmp = BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.length);
                         if (bmp != null) {
                             ui.post(() -> {
@@ -379,9 +384,11 @@ public class MainActivity extends Activity {
                             });
                         }
                     } else if (f.status == 401) {
+                        haveEtag = null;
                         ui.post(() -> setStatus("Wrong password. Tap Setup."));
                         wait = 3000;
                     } else if (f.status == 404) {
+                        haveEtag = null;
                         ui.post(() -> setStatus("PC is off or not connected"));
                         wait = 1500;
                     } else {
