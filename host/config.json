@@ -1,8 +1,0 @@
-{
-  "relayUrl": "https://tether-relay.heyfizzlerareyouarizzler.workers.dev",
-  "token": "slapbattles",
-  "maxWidth": 1366,
-  "jpegQuality": 40,
-  "targetFps": 8,
-  "maxBusy": 0.5
-}
